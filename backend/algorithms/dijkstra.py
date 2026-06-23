@@ -2,6 +2,10 @@ import time
 import heapq
 from typing import List, Dict, Optional
 from models.schemas import Cell, Position, PathfindingResponse
+from algorithms.utils import (
+    position_key, get_neighbors_4, is_walkable,
+    reconstruct_path, build_response, build_empty_response,
+)
 
 
 def dijkstra(grid: List[List[Cell]], start: Position, end: Position) -> PathfindingResponse:
@@ -16,17 +20,16 @@ def dijkstra(grid: List[List[Cell]], start: Position, end: Position) -> Pathfind
     visited = set()
     explored_nodes = []
 
-    start_key = f"{start.x},{start.y}"
+    start_key = position_key(start)
     distances[start_key] = 0
     parent[start_key] = None
     memory_used += 2
 
     heap = [(0, start)]
-    directions = [(-1, 0), (1, 0), (0, -1), (0, 1)]
 
     while heap:
         dist, current = heapq.heappop(heap)
-        current_key = f"{current.x},{current.y}"
+        current_key = position_key(current)
 
         if current_key in visited:
             continue
@@ -36,56 +39,30 @@ def dijkstra(grid: List[List[Cell]], start: Position, end: Position) -> Pathfind
 
         if current.x == end.x and current.y == end.y:
             path = reconstruct_path(parent, end)
-            end_time = time.time() * 1000
-            return PathfindingResponse(
-                path=path,
-                explored_nodes=explored_nodes,
-                time_ms=end_time - start_time,
-                nodes_explored=nodes_explored,
-                path_length=len(path),
-                memory_used=memory_used +
-                len(distances) + len(parent) + len(visited),
-                algorithm="dijkstra",
+            return build_response(
+                path, explored_nodes, start_time, nodes_explored,
+                memory_used + len(distances) + len(parent) + len(visited),
+                "dijkstra",
             )
 
-        for dx, dy in directions:
-            nx, ny = current.x + dx, current.y + dy
-            if 0 <= nx < cols and 0 <= ny < rows:
-                neighbor_key = f"{nx},{ny}"
-                if neighbor_key in visited:
-                    continue
+        for nx, ny in get_neighbors_4(current.x, current.y, cols, rows):
+            neighbor_key = f"{nx},{ny}"
+            if neighbor_key in visited:
+                continue
 
-                cell = grid[ny][nx]
-                if cell.weight == float('inf'):
-                    continue
+            cell = grid[ny][nx]
+            if not is_walkable(cell):
+                continue
 
-                new_dist = distances.get(
-                    current_key, float('inf')) + cell.weight
-                if new_dist < distances.get(neighbor_key, float('inf')):
-                    distances[neighbor_key] = new_dist
-                    parent[neighbor_key] = current_key
-                    heapq.heappush(heap, (new_dist, Position(x=nx, y=ny)))
-                    memory_used += 2
+            new_dist = distances.get(current_key, float('inf')) + cell.weight
+            if new_dist < distances.get(neighbor_key, float('inf')):
+                distances[neighbor_key] = new_dist
+                parent[neighbor_key] = current_key
+                heapq.heappush(heap, (new_dist, Position(x=nx, y=ny)))
+                memory_used += 2
 
-    end_time = time.time() * 1000
-    return PathfindingResponse(
-        path=[],
-        explored_nodes=explored_nodes,
-        time_ms=end_time - start_time,
-        nodes_explored=nodes_explored,
-        path_length=0,
-        memory_used=memory_used + len(distances) + len(parent) + len(visited),
-        algorithm="dijkstra",
+    return build_empty_response(
+        explored_nodes, start_time, nodes_explored,
+        memory_used + len(distances) + len(parent) + len(visited),
+        "dijkstra",
     )
-
-
-def reconstruct_path(parent: Dict[str, Optional[str]], end: Position) -> List[Position]:
-    path = []
-    current = f"{end.x},{end.y}"
-
-    while current is not None:
-        x, y = map(int, current.split(","))
-        path.insert(0, Position(x=x, y=y))
-        current = parent.get(current)
-
-    return path

@@ -1,5 +1,6 @@
 import { Position, Cell, AlgorithmResult } from '../types';
 import { isWalkable, positionKey, parsePositionKey, getNeighbors8, octileDistance, isValidPosition } from '../utils/grid';
+import { reconstructPath, buildResult, buildEmptyResult } from './shared';
 
 interface Node {
   pos: Position;
@@ -39,16 +40,14 @@ export function jps(
 
     if (current.pos.x === end.x && current.pos.y === end.y) {
       const path = reconstructPath(parent, end);
-      const endTime = performance.now();
-      return {
+      return buildResult({
         path,
         exploredNodes,
-        timeMs: endTime - startTime,
+        startTime,
         nodesExplored,
-        pathLength: path.length,
         memoryUsed: memoryUsed + openList.length + closedSet.size + gScore.size + parent.size,
         algorithm: 'jps',
-      };
+      });
     }
 
     const jumpPoints = identifySuccessors(grid, current.pos, end, parent);
@@ -67,16 +66,13 @@ export function jps(
     }
   }
 
-  const endTime = performance.now();
-  return {
-    path: [],
+  return buildEmptyResult({
     exploredNodes,
-    timeMs: endTime - startTime,
+    startTime,
     nodesExplored,
-    pathLength: 0,
     memoryUsed: memoryUsed + openList.length + closedSet.size + gScore.size + parent.size,
     algorithm: 'jps',
-  };
+  });
 }
 
 function identifySuccessors(
@@ -272,19 +268,3 @@ function jump(
 
   return null;
 }
-
-function reconstructPath(
-  parent: Map<string, string | null>,
-  end: Position
-): Position[] {
-  const path: Position[] = [];
-  let current: string | null = positionKey(end);
-
-  while (current !== null) {
-    path.unshift(parsePositionKey(current));
-    current = parent.get(current) ?? null;
-  }
-
-  return path;
-}
-

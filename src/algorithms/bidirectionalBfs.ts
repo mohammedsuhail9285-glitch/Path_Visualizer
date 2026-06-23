@@ -1,5 +1,6 @@
 import { Position, Cell, AlgorithmResult } from '../types';
 import { getNeighbors4, isWalkable, positionKey, parsePositionKey } from '../utils/grid';
+import { buildResult, buildEmptyResult } from './shared';
 
 export function bidirectionalBfs(
   grid: Cell[][],
@@ -11,15 +12,14 @@ export function bidirectionalBfs(
   let memoryUsed = 0;
 
   if (start.x === end.x && start.y === end.y) {
-    return {
+    return buildResult({
       path: [start],
       exploredNodes: [start],
-      timeMs: 0,
+      startTime,
       nodesExplored: 1,
-      pathLength: 1,
       memoryUsed: 1,
       algorithm: 'bidirectional-bfs',
-    };
+    });
   }
 
   const forwardVisited = new Set<string>();
@@ -86,34 +86,31 @@ export function bidirectionalBfs(
     if (meetingPoint) break;
   }
 
+  const totalMemory = memoryUsed + forwardVisited.size + backwardVisited.size + forwardParent.size + backwardParent.size;
+
   if (meetingPoint) {
     const path = reconstructBidirectionalPath(
       forwardParent,
       backwardParent,
       meetingPoint
     );
-    const endTime = performance.now();
-    return {
+    return buildResult({
       path,
       exploredNodes,
-      timeMs: endTime - startTime,
+      startTime,
       nodesExplored,
-      pathLength: path.length,
-      memoryUsed: memoryUsed + forwardVisited.size + backwardVisited.size + forwardParent.size + backwardParent.size,
+      memoryUsed: totalMemory,
       algorithm: 'bidirectional-bfs',
-    };
+    });
   }
 
-  const endTime = performance.now();
-  return {
-    path: [],
+  return buildEmptyResult({
     exploredNodes,
-    timeMs: endTime - startTime,
+    startTime,
     nodesExplored,
-    pathLength: 0,
-    memoryUsed: memoryUsed + forwardVisited.size + backwardVisited.size + forwardParent.size + backwardParent.size,
+    memoryUsed: totalMemory,
     algorithm: 'bidirectional-bfs',
-  };
+  });
 }
 
 function reconstructBidirectionalPath(
@@ -139,4 +136,3 @@ function reconstructBidirectionalPath(
 
   return [...forwardPath, ...backwardPath];
 }
-

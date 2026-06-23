@@ -1,5 +1,6 @@
 import { Position, Cell, AlgorithmResult } from '../types';
-import { getNeighbors4, isWalkable, positionKey, parsePositionKey } from '../utils/grid';
+import { getNeighbors4, isWalkable, positionKey } from '../utils/grid';
+import { reconstructPath, buildResult, buildEmptyResult } from './shared';
 
 export function bellmanFord(
   grid: Cell[][],
@@ -66,12 +67,11 @@ export function bellmanFord(
     if (!updated) break;
   }
 
-  // Check for negative cycles (not applicable with positive weights, but kept for completeness)
+  // Check for negative cycles
   for (const edge of allEdges) {
     const fromDist = distances.get(edge.from) ?? Infinity;
     const toDist = distances.get(edge.to) ?? Infinity;
     if (fromDist !== Infinity && fromDist + edge.weight < toDist) {
-      // Negative cycle detected
       break;
     }
   }
@@ -92,42 +92,21 @@ export function bellmanFord(
       }
     }
 
-    const endTime = performance.now();
-    return {
+    return buildResult({
       path,
       exploredNodes,
-      timeMs: endTime - startTime,
+      startTime,
       nodesExplored,
-      pathLength: path.length,
       memoryUsed: memoryUsed + distances.size + parent.size,
       algorithm: 'bellman-ford',
-    };
+    });
   }
 
-  const endTime = performance.now();
-  return {
-    path: [],
+  return buildEmptyResult({
     exploredNodes,
-    timeMs: endTime - startTime,
+    startTime,
     nodesExplored,
-    pathLength: 0,
     memoryUsed: memoryUsed + distances.size + parent.size,
     algorithm: 'bellman-ford',
-  };
+  });
 }
-
-function reconstructPath(
-  parent: Map<string, string | null>,
-  end: Position
-): Position[] {
-  const path: Position[] = [];
-  let current: string | null = positionKey(end);
-
-  while (current !== null) {
-    path.unshift(parsePositionKey(current));
-    current = parent.get(current) ?? null;
-  }
-
-  return path;
-}
-

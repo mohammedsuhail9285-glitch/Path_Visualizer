@@ -1,11 +1,10 @@
 import time
-import heapq
 from typing import List, Dict, Optional, Tuple
 from models.schemas import Cell, Position, PathfindingResponse
-
-
-def manhattan_distance(a: Position, b: Position) -> int:
-    return abs(a.x - b.x) + abs(a.y - b.y)
+from algorithms.utils import (
+    position_key, parse_position_key, get_neighbors_4, is_walkable,
+    manhattan_distance, build_response, build_empty_response,
+)
 
 
 def dstar_lite(grid: List[List[Cell]], start: Position, end: Position) -> PathfindingResponse:
@@ -21,7 +20,7 @@ def dstar_lite(grid: List[List[Cell]], start: Position, end: Position) -> Pathfi
     parent: Dict[str, Optional[str]] = {}
     explored_nodes = []
 
-    end_key = f"{end.x},{end.y}"
+    end_key = position_key(end)
     g_score[end_key] = float('inf')
     rhs_score[end_key] = 0
     parent[end_key] = None
@@ -30,13 +29,10 @@ def dstar_lite(grid: List[List[Cell]], start: Position, end: Position) -> Pathfi
     open_set[end_key] = initial_key
     memory_used += 5
 
-    directions = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-
     while open_set:
         items = sorted(open_set.items(), key=lambda x: (x[1][0], x[1][1]))
-        current_key, current_key_vals = items[0]
-        current_pos = Position(x=int(current_key.split(
-            ",")[0]), y=int(current_key.split(",")[1]))
+        current_key, _ = items[0]
+        current_pos = parse_position_key(current_key)
 
         nodes_explored += 1
         explored_nodes.append(current_pos)
@@ -48,91 +44,73 @@ def dstar_lite(grid: List[List[Cell]], start: Position, end: Position) -> Pathfi
             g_score[current_key] = current_rhs
             del open_set[current_key]
 
-            for dx, dy in directions:
-                nx, ny = current_pos.x + dx, current_pos.y + dy
-                if 0 <= nx < cols and 0 <= ny < rows:
-                    neighbor_key = f"{nx},{ny}"
-                    cell = grid[ny][nx]
-                    if cell.weight == float('inf'):
-                        continue
+            for nx, ny in get_neighbors_4(current_pos.x, current_pos.y, cols, rows):
+                neighbor_key = f"{nx},{ny}"
+                cell = grid[ny][nx]
+                if not is_walkable(cell):
+                    continue
 
-                    if neighbor_key != end_key:
-                        old_rhs = rhs_score.get(neighbor_key, float('inf'))
-                        new_rhs = current_rhs + cell.weight
-                        if new_rhs < old_rhs:
-                            rhs_score[neighbor_key] = new_rhs
-                            parent[neighbor_key] = current_key
-                            update_vertex(Position(x=nx, y=ny),
-                                          g_score, rhs_score, open_set, start)
-                            memory_used += 2
+                if neighbor_key != end_key:
+                    old_rhs = rhs_score.get(neighbor_key, float('inf'))
+                    new_rhs = current_rhs + cell.weight
+                    if new_rhs < old_rhs:
+                        rhs_score[neighbor_key] = new_rhs
+                        parent[neighbor_key] = current_key
+                        update_vertex(Position(x=nx, y=ny),
+                                      g_score, rhs_score, open_set, start)
+                        memory_used += 2
         else:
             g_score[current_key] = float('inf')
             update_vertex(current_pos, g_score, rhs_score, open_set, start)
 
-            for dx, dy in directions:
-                nx, ny = current_pos.x + dx, current_pos.y + dy
-                if 0 <= nx < cols and 0 <= ny < rows:
-                    neighbor_key = f"{nx},{ny}"
-                    cell = grid[ny][nx]
-                    if cell.weight == float('inf'):
-                        continue
+            for nx, ny in get_neighbors_4(current_pos.x, current_pos.y, cols, rows):
+                neighbor_key = f"{nx},{ny}"
+                cell = grid[ny][nx]
+                if not is_walkable(cell):
+                    continue
 
-                    if parent.get(neighbor_key) == current_key:
-                        if neighbor_key != end_key:
-                            min_rhs = float('inf')
-                            best_parent = None
+                if parent.get(neighbor_key) == current_key:
+                    if neighbor_key != end_key:
+                        min_rhs = float('inf')
+                        best_parent = None
 
-                            for ndx, ndy in directions:
-                                nnx, nny = nx + ndx, ny + ndy
-                                if 0 <= nnx < cols and 0 <= nny < rows:
-                                    nn_key = f"{nnx},{nny}"
-                                    nn_cell = grid[nny][nnx]
-                                    if nn_cell.weight == float('inf'):
-                                        continue
+                        for nnx, nny in get_neighbors_4(nx, ny, cols, rows):
+                            nn_key = f"{nnx},{nny}"
+                            nn_cell = grid[nny][nnx]
+                            if not is_walkable(nn_cell):
+                                continue
 
-                                    nn_g = g_score.get(nn_key, float('inf'))
-                                    candidate = nn_g + nn_cell.weight
-                                    if candidate < min_rhs:
-                                        min_rhs = candidate
-                                        best_parent = nn_key
+                            nn_g = g_score.get(nn_key, float('inf'))
+                            candidate = nn_g + nn_cell.weight
+                            if candidate < min_rhs:
+                                min_rhs = candidate
+                                best_parent = nn_key
 
-                            rhs_score[neighbor_key] = min_rhs
-                            parent[neighbor_key] = best_parent
-                        update_vertex(Position(x=nx, y=ny),
-                                      g_score, rhs_score, open_set, start)
+                        rhs_score[neighbor_key] = min_rhs
+                        parent[neighbor_key] = best_parent
+                    update_vertex(Position(x=nx, y=ny),
+                                  g_score, rhs_score, open_set, start)
 
-        start_key = f"{start.x},{start.y}"
+        start_key = position_key(start)
         start_g = g_score.get(start_key, float('inf'))
         start_rhs = rhs_score.get(start_key, float('inf'))
 
         if start_g == start_rhs and start_g != float('inf'):
             break
 
-    start_key = f"{start.x},{start.y}"
+    start_key = position_key(start)
+    total_memory = memory_used + len(g_score) + len(rhs_score) + len(open_set) + len(parent)
+
     if g_score.get(start_key, float('inf')) != float('inf'):
-        path = reconstruct_path(parent, start)
-        end_time = time.time() * 1000
-        return PathfindingResponse(
-            path=path,
-            explored_nodes=explored_nodes,
-            time_ms=end_time - start_time,
-            nodes_explored=nodes_explored,
-            path_length=len(path),
-            memory_used=memory_used +
-            len(g_score) + len(rhs_score) + len(open_set) + len(parent),
-            algorithm="dstar",
+        path = reconstruct_path_forward(parent, start)
+        return build_response(
+            path, explored_nodes, start_time, nodes_explored,
+            total_memory, "dstar",
         )
 
-    end_time = time.time() * 1000
-    return PathfindingResponse(
-        path=[],
-        explored_nodes=explored_nodes,
-        time_ms=end_time - start_time,
-        nodes_explored=nodes_explored,
-        path_length=0,
-        memory_used=memory_used +
-        len(g_score) + len(rhs_score) + len(open_set) + len(parent),
-        algorithm="dstar",
+    return build_empty_response(
+        explored_nodes, start_time, nodes_explored,
+        total_memory, "dstar",
     )
 
 
@@ -149,7 +127,7 @@ def update_vertex(
     open_set: Dict[str, Tuple[float, float]],
     start: Position,
 ):
-    key = f"{pos.x},{pos.y}"
+    key = position_key(pos)
     g = g_score.get(key, float('inf'))
     rhs = rhs_score.get(key, float('inf'))
 
@@ -159,13 +137,12 @@ def update_vertex(
         del open_set[key]
 
 
-def reconstruct_path(parent: Dict[str, Optional[str]], start: Position) -> List[Position]:
+def reconstruct_path_forward(parent: Dict[str, Optional[str]], start: Position) -> List[Position]:
     path = []
-    current = f"{start.x},{start.y}"
+    current: Optional[str] = position_key(start)
 
     while current is not None:
-        x, y = map(int, current.split(","))
-        path.append(Position(x=x, y=y))
+        path.append(parse_position_key(current))
         current = parent.get(current)
 
     return path

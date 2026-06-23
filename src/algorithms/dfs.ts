@@ -1,5 +1,6 @@
 import { Position, Cell, AlgorithmResult } from '../types';
-import { getNeighbors4, isWalkable, positionKey, parsePositionKey } from '../utils/grid';
+import { getNeighbors4, isWalkable, positionKey } from '../utils/grid';
+import { reconstructPath, buildResult, buildEmptyResult } from './shared';
 
 export function dfs(
   grid: Cell[][],
@@ -26,16 +27,14 @@ export function dfs(
 
     if (current.x === end.x && current.y === end.y) {
       const path = reconstructPath(parent, end);
-      const endTime = performance.now();
-      return {
+      return buildResult({
         path,
         exploredNodes,
-        timeMs: endTime - startTime,
+        startTime,
         nodesExplored,
-        pathLength: path.length,
         memoryUsed: memoryUsed + visited.size + parent.size,
         algorithm: 'dfs',
-      };
+      });
     }
 
     const neighbors = getNeighbors4(grid, current);
@@ -50,30 +49,11 @@ export function dfs(
     }
   }
 
-  const endTime = performance.now();
-  return {
-    path: [],
+  return buildEmptyResult({
     exploredNodes,
-    timeMs: endTime - startTime,
+    startTime,
     nodesExplored,
-    pathLength: 0,
     memoryUsed: memoryUsed + visited.size + parent.size,
     algorithm: 'dfs',
-  };
+  });
 }
-
-function reconstructPath(
-  parent: Map<string, string | null>,
-  end: Position
-): Position[] {
-  const path: Position[] = [];
-  let current: string | null = positionKey(end);
-
-  while (current !== null) {
-    path.unshift(parsePositionKey(current));
-    current = parent.get(current) ?? null;
-  }
-
-  return path;
-}
-

@@ -1,5 +1,6 @@
 import { Position, Cell, AlgorithmResult } from '../types';
-import { getNeighbors4, isWalkable, positionKey, parsePositionKey, cloneGrid } from '../utils/grid';
+import { getNeighbors4, isWalkable, positionKey } from '../utils/grid';
+import { reconstructPath, buildResult, buildEmptyResult } from './shared';
 
 export function bfs(
   grid: Cell[][],
@@ -10,8 +11,6 @@ export function bfs(
   let nodesExplored = 0;
   let memoryUsed = 0;
 
-  const rows = grid.length;
-  const cols = grid[0].length;
   const visited = new Set<string>();
   const queue: Position[] = [start];
   const parent = new Map<string, string | null>();
@@ -28,16 +27,14 @@ export function bfs(
 
     if (current.x === end.x && current.y === end.y) {
       const path = reconstructPath(parent, end);
-      const endTime = performance.now();
-      return {
+      return buildResult({
         path,
         exploredNodes,
-        timeMs: endTime - startTime,
+        startTime,
         nodesExplored,
-        pathLength: path.length,
         memoryUsed: memoryUsed + visited.size + parent.size,
         algorithm: 'bfs',
-      };
+      });
     }
 
     const neighbors = getNeighbors4(grid, current);
@@ -52,30 +49,11 @@ export function bfs(
     }
   }
 
-  const endTime = performance.now();
-  return {
-    path: [],
+  return buildEmptyResult({
     exploredNodes,
-    timeMs: endTime - startTime,
+    startTime,
     nodesExplored,
-    pathLength: 0,
     memoryUsed: memoryUsed + visited.size + parent.size,
     algorithm: 'bfs',
-  };
+  });
 }
-
-function reconstructPath(
-  parent: Map<string, string | null>,
-  end: Position
-): Position[] {
-  const path: Position[] = [];
-  let current: string | null = positionKey(end);
-
-  while (current !== null) {
-    path.unshift(parsePositionKey(current));
-    current = parent.get(current) ?? null;
-  }
-
-  return path;
-}
-
