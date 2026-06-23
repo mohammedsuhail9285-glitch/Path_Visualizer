@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, HTTPException
 from typing import List
 
@@ -26,6 +28,8 @@ from algorithms.aco import ant_colony_optimization
 from algorithms.genetic import genetic_algorithm
 from algorithms.hybrid_selector import select_hybrid_algorithm
 from services.predictor import TrafficPredictor
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -57,7 +61,11 @@ async def pathfind(request: PathfindingRequest):
             request.grid, request.start, request.end)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Pathfinding algorithm %s failed", algo_name)
+        raise HTTPException(
+            status_code=500,
+            detail="Internal error while running pathfinding algorithm",
+        )
 
 
 @router.post("/compare", response_model=CompareResponse)
@@ -67,8 +75,8 @@ async def compare(request: CompareRequest):
         try:
             result = algo(request.grid, request.start, request.end)
             results.append(result)
-        except Exception as e:
-            print(f"Algorithm {name} failed: {e}")
+        except Exception:
+            logger.exception("Algorithm %s failed during comparison", name)
 
     return CompareResponse(results=results)
 
