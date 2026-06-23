@@ -2,6 +2,10 @@ import time
 from collections import deque
 from typing import List, Dict, Optional
 from models.schemas import Cell, Position, PathfindingResponse
+from algorithms.utils import (
+    position_key, get_neighbors_4, is_walkable,
+    reconstruct_path, build_response, build_empty_response,
+)
 
 
 def bfs(grid: List[List[Cell]], start: Position, end: Position) -> PathfindingResponse:
@@ -16,11 +20,10 @@ def bfs(grid: List[List[Cell]], start: Position, end: Position) -> PathfindingRe
     parent: Dict[str, Optional[str]] = {}
     explored_nodes = []
 
-    visited.add(f"{start.x},{start.y}")
-    parent[f"{start.x},{start.y}"] = None
+    start_key = position_key(start)
+    visited.add(start_key)
+    parent[start_key] = None
     memory_used += 3
-
-    directions = [(-1, 0), (1, 0), (0, -1), (0, 1)]
 
     while queue:
         current = queue.popleft()
@@ -29,48 +32,22 @@ def bfs(grid: List[List[Cell]], start: Position, end: Position) -> PathfindingRe
 
         if current.x == end.x and current.y == end.y:
             path = reconstruct_path(parent, end)
-            end_time = time.time() * 1000
-            return PathfindingResponse(
-                path=path,
-                explored_nodes=explored_nodes,
-                time_ms=end_time - start_time,
-                nodes_explored=nodes_explored,
-                path_length=len(path),
-                memory_used=memory_used + len(visited) + len(parent),
-                algorithm="bfs",
+            return build_response(
+                path, explored_nodes, start_time, nodes_explored,
+                memory_used + len(visited) + len(parent), "bfs",
             )
 
-        for dx, dy in directions:
-            nx, ny = current.x + dx, current.y + dy
-            if 0 <= nx < cols and 0 <= ny < rows:
-                key = f"{nx},{ny}"
-                if key not in visited:
-                    cell = grid[ny][nx]
-                    if cell.weight != float('inf'):
-                        visited.add(key)
-                        parent[key] = f"{current.x},{current.y}"
-                        queue.append(Position(x=nx, y=ny))
-                        memory_used += 2
+        for nx, ny in get_neighbors_4(current.x, current.y, cols, rows):
+            key = f"{nx},{ny}"
+            if key not in visited:
+                cell = grid[ny][nx]
+                if is_walkable(cell):
+                    visited.add(key)
+                    parent[key] = position_key(current)
+                    queue.append(Position(x=nx, y=ny))
+                    memory_used += 2
 
-    end_time = time.time() * 1000
-    return PathfindingResponse(
-        path=[],
-        explored_nodes=explored_nodes,
-        time_ms=end_time - start_time,
-        nodes_explored=nodes_explored,
-        path_length=0,
-        memory_used=memory_used + len(visited) + len(parent),
-        algorithm="bfs",
+    return build_empty_response(
+        explored_nodes, start_time, nodes_explored,
+        memory_used + len(visited) + len(parent), "bfs",
     )
-
-
-def reconstruct_path(parent: Dict[str, Optional[str]], end: Position) -> List[Position]:
-    path = []
-    current = f"{end.x},{end.y}"
-
-    while current is not None:
-        x, y = map(int, current.split(","))
-        path.insert(0, Position(x=x, y=y))
-        current = parent.get(current)
-
-    return path

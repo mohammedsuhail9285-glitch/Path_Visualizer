@@ -1,6 +1,10 @@
 import time
 from typing import List, Dict, Optional
 from models.schemas import Cell, Position, PathfindingResponse
+from algorithms.utils import (
+    position_key, get_neighbors_4, is_walkable,
+    reconstruct_path, build_response, build_empty_response,
+)
 
 
 def bellman_ford(grid: List[List[Cell]], start: Position, end: Position) -> PathfindingResponse:
@@ -19,22 +23,19 @@ def bellman_ford(grid: List[List[Cell]], start: Position, end: Position) -> Path
         for x in range(cols):
             distances[f"{x},{y}"] = float('inf')
 
-    start_key = f"{start.x},{start.y}"
+    start_key = position_key(start)
     distances[start_key] = 0
     parent[start_key] = None
     memory_used += rows * cols * 2
 
     # Build edge list
     edges = []
-    directions = [(-1, 0), (1, 0), (0, -1), (0, 1)]
     for y in range(rows):
         for x in range(cols):
-            for dx, dy in directions:
-                nx, ny = x + dx, y + dy
-                if 0 <= nx < cols and 0 <= ny < rows:
-                    cell = grid[ny][nx]
-                    if cell.weight != float('inf'):
-                        edges.append((f"{x},{y}", f"{nx},{ny}", cell.weight))
+            for nx, ny in get_neighbors_4(x, y, cols, rows):
+                cell = grid[ny][nx]
+                if is_walkable(cell):
+                    edges.append((f"{x},{y}", f"{nx},{ny}", cell.weight))
 
     vertex_count = rows * cols
 
@@ -50,7 +51,7 @@ def bellman_ford(grid: List[List[Cell]], start: Position, end: Position) -> Path
             break
 
     # Reconstruct path
-    end_key = f"{end.x},{end.y}"
+    end_key = position_key(end)
     if distances[end_key] != float('inf'):
         path = reconstruct_path(parent, end)
 
@@ -61,36 +62,12 @@ def bellman_ford(grid: List[List[Cell]], start: Position, end: Position) -> Path
                     nodes_explored += 1
                     explored_nodes.append(Position(x=x, y=y))
 
-        end_time = time.time() * 1000
-        return PathfindingResponse(
-            path=path,
-            explored_nodes=explored_nodes,
-            time_ms=end_time - start_time,
-            nodes_explored=nodes_explored,
-            path_length=len(path),
-            memory_used=memory_used + len(distances) + len(parent),
-            algorithm="bellman-ford",
+        return build_response(
+            path, explored_nodes, start_time, nodes_explored,
+            memory_used + len(distances) + len(parent), "bellman-ford",
         )
 
-    end_time = time.time() * 1000
-    return PathfindingResponse(
-        path=[],
-        explored_nodes=explored_nodes,
-        time_ms=end_time - start_time,
-        nodes_explored=nodes_explored,
-        path_length=0,
-        memory_used=memory_used + len(distances) + len(parent),
-        algorithm="bellman-ford",
+    return build_empty_response(
+        explored_nodes, start_time, nodes_explored,
+        memory_used + len(distances) + len(parent), "bellman-ford",
     )
-
-
-def reconstruct_path(parent: Dict[str, Optional[str]], end: Position) -> List[Position]:
-    path = []
-    current = f"{end.x},{end.y}"
-
-    while current is not None:
-        x, y = map(int, current.split(","))
-        path.insert(0, Position(x=x, y=y))
-        current = parent.get(current)
-
-    return path

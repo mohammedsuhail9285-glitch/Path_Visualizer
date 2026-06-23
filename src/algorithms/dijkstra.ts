@@ -1,5 +1,6 @@
 import { Position, Cell, AlgorithmResult } from '../types';
-import { getNeighbors4, isWalkable, positionKey, parsePositionKey } from '../utils/grid';
+import { getNeighbors4, isWalkable, positionKey } from '../utils/grid';
+import { reconstructPath, buildResult, buildEmptyResult } from './shared';
 
 interface QueueItem {
   pos: Position;
@@ -15,8 +16,6 @@ export function dijkstra(
   let nodesExplored = 0;
   let memoryUsed = 0;
 
-  const rows = grid.length;
-  const cols = grid[0].length;
   const distances = new Map<string, number>();
   const parent = new Map<string, string | null>();
   const visited = new Set<string>();
@@ -41,19 +40,14 @@ export function dijkstra(
 
     if (current.pos.x === end.x && current.pos.y === end.y) {
       const path = reconstructPath(parent, end);
-      const endTime = performance.now();
-      return {
+      return buildResult({
         path,
         exploredNodes,
-        timeMs: endTime - startTime,
+        startTime,
         nodesExplored,
-        pathLength: path.reduce((sum, _, i) => {
-          if (i === 0) return 0;
-          return sum + 1;
-        }, 0),
         memoryUsed: memoryUsed + distances.size + parent.size + visited.size,
         algorithm: 'dijkstra',
-      };
+      });
     }
 
     const neighbors = getNeighbors4(grid, current.pos);
@@ -75,30 +69,11 @@ export function dijkstra(
     }
   }
 
-  const endTime = performance.now();
-  return {
-    path: [],
+  return buildEmptyResult({
     exploredNodes,
-    timeMs: endTime - startTime,
+    startTime,
     nodesExplored,
-    pathLength: 0,
     memoryUsed: memoryUsed + distances.size + parent.size + visited.size,
     algorithm: 'dijkstra',
-  };
+  });
 }
-
-function reconstructPath(
-  parent: Map<string, string | null>,
-  end: Position
-): Position[] {
-  const path: Position[] = [];
-  let current: string | null = positionKey(end);
-
-  while (current !== null) {
-    path.unshift(parsePositionKey(current));
-    current = parent.get(current) ?? null;
-  }
-
-  return path;
-}
-

@@ -2,6 +2,10 @@ import time
 import heapq
 from typing import List, Dict, Optional, Tuple
 from models.schemas import Cell, Position, PathfindingResponse
+from algorithms.utils import (
+    position_key, parse_position_key, is_walkable,
+    reconstruct_path, build_response, build_empty_response,
+)
 
 
 def octile_distance(a: Position, b: Position) -> float:
@@ -22,7 +26,7 @@ def jump_point_search(grid: List[List[Cell]], start: Position, end: Position) ->
     g_score: Dict[str, float] = {}
     explored_nodes = []
 
-    start_key = f"{start.x},{start.y}"
+    start_key = position_key(start)
     g_score[start_key] = 0
     parent[start_key] = None
     memory_used += 3
@@ -31,7 +35,7 @@ def jump_point_search(grid: List[List[Cell]], start: Position, end: Position) ->
 
     while heap:
         _, current = heapq.heappop(heap)
-        current_key = f"{current.x},{current.y}"
+        current_key = position_key(current)
 
         if current_key in closed_set:
             continue
@@ -41,22 +45,16 @@ def jump_point_search(grid: List[List[Cell]], start: Position, end: Position) ->
 
         if current.x == end.x and current.y == end.y:
             path = reconstruct_path(parent, end)
-            end_time = time.time() * 1000
-            return PathfindingResponse(
-                path=path,
-                explored_nodes=explored_nodes,
-                time_ms=end_time - start_time,
-                nodes_explored=nodes_explored,
-                path_length=len(path),
-                memory_used=memory_used +
-                len(heap) + len(closed_set) + len(g_score) + len(parent),
-                algorithm="jps",
+            return build_response(
+                path, explored_nodes, start_time, nodes_explored,
+                memory_used + len(heap) + len(closed_set) + len(g_score) + len(parent),
+                "jps",
             )
 
         successors = identify_successors(
             grid, current, end, parent, rows, cols)
         for jp, dist in successors:
-            jp_key = f"{jp.x},{jp.y}"
+            jp_key = position_key(jp)
             if jp_key in closed_set:
                 continue
 
@@ -68,16 +66,10 @@ def jump_point_search(grid: List[List[Cell]], start: Position, end: Position) ->
                 heapq.heappush(heap, (f, jp))
                 memory_used += 2
 
-    end_time = time.time() * 1000
-    return PathfindingResponse(
-        path=[],
-        explored_nodes=explored_nodes,
-        time_ms=end_time - start_time,
-        nodes_explored=nodes_explored,
-        path_length=0,
-        memory_used=memory_used +
-        len(heap) + len(closed_set) + len(g_score) + len(parent),
-        algorithm="jps",
+    return build_empty_response(
+        explored_nodes, start_time, nodes_explored,
+        memory_used + len(heap) + len(closed_set) + len(g_score) + len(parent),
+        "jps",
     )
 
 
@@ -108,20 +100,20 @@ def prune_neighbors(
     rows: int,
     cols: int,
 ) -> List[Position]:
-    current_key = f"{current.x},{current.y}"
+    current_key = position_key(current)
     parent_key = parent.get(current_key)
 
     if not parent_key:
         neighbors = []
         for dx, dy in [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]:
             nx, ny = current.x + dx, current.y + dy
-            if 0 <= nx < cols and 0 <= ny < rows and grid[ny][nx].weight != float('inf'):
+            if 0 <= nx < cols and 0 <= ny < rows and is_walkable(grid[ny][nx]):
                 neighbors.append(Position(x=nx, y=ny))
         return neighbors
 
-    px, py = map(int, parent_key.split(","))
-    dx = 0 if current.x == px else (1 if current.x > px else -1)
-    dy = 0 if current.y == py else (1 if current.y > py else -1)
+    parent_pos = parse_position_key(parent_key)
+    dx = 0 if current.x == parent_pos.x else (1 if current.x > parent_pos.x else -1)
+    dy = 0 if current.y == parent_pos.y else (1 if current.y > parent_pos.y else -1)
 
     neighbors = []
 
@@ -138,7 +130,7 @@ def prune_neighbors(
         checks = [(current.x, current.y + dy)]
 
     for nx, ny in checks:
-        if 0 <= nx < cols and 0 <= ny < rows and grid[ny][nx].weight != float('inf'):
+        if 0 <= nx < cols and 0 <= ny < rows and is_walkable(grid[ny][nx]):
             neighbors.append(Position(x=nx, y=ny))
 
     forced = get_forced_neighbors(grid, current, dx, dy, rows, cols)
@@ -163,8 +155,8 @@ def get_forced_neighbors(
             (current.x, current.y - dy, current.x + dx, current.y - dy),
         ]
         for cx, cy, nx, ny in checks:
-            if (0 <= cx < cols and 0 <= cy < rows and grid[cy][cx].weight == float('inf') and
-                    0 <= nx < cols and 0 <= ny < rows and grid[ny][nx].weight != float('inf')):
+            if (0 <= cx < cols and 0 <= cy < rows and not is_walkable(grid[cy][cx]) and
+                    0 <= nx < cols and 0 <= ny < rows and is_walkable(grid[ny][nx])):
                 forced.append(Position(x=nx, y=ny))
     elif dx != 0:
         checks = [
@@ -172,8 +164,8 @@ def get_forced_neighbors(
             (current.x, current.y - 1, current.x + dx, current.y - 1),
         ]
         for cx, cy, nx, ny in checks:
-            if (0 <= cx < cols and 0 <= cy < rows and grid[cy][cx].weight == float('inf') and
-                    0 <= nx < cols and 0 <= ny < rows and grid[ny][nx].weight != float('inf')):
+            if (0 <= cx < cols and 0 <= cy < rows and not is_walkable(grid[cy][cx]) and
+                    0 <= nx < cols and 0 <= ny < rows and is_walkable(grid[ny][nx])):
                 forced.append(Position(x=nx, y=ny))
     else:
         checks = [
@@ -181,8 +173,8 @@ def get_forced_neighbors(
             (current.x - 1, current.y, current.x - 1, current.y + dy),
         ]
         for cx, cy, nx, ny in checks:
-            if (0 <= cx < cols and 0 <= cy < rows and grid[cy][cx].weight == float('inf') and
-                    0 <= nx < cols and 0 <= ny < rows and grid[ny][nx].weight != float('inf')):
+            if (0 <= cx < cols and 0 <= cy < rows and not is_walkable(grid[cy][cx]) and
+                    0 <= nx < cols and 0 <= ny < rows and is_walkable(grid[ny][nx])):
                 forced.append(Position(x=nx, y=ny))
 
     return forced
@@ -202,46 +194,34 @@ def jump(
         1 if neighbor.y > current.y else -1)
     x, y = neighbor.x, neighbor.y
 
-    while 0 <= x < cols and 0 <= y < rows and grid[y][x].weight != float('inf'):
+    while 0 <= x < cols and 0 <= y < rows and is_walkable(grid[y][x]):
         if x == end.x and y == end.y:
             return Position(x=x, y=y)
 
         if dx != 0 and dy != 0:
-            if ((0 <= x - dx < cols and 0 <= y < rows and grid[y][x - dx].weight == float('inf') and
-                 0 <= x - dx < cols and 0 <= y + dy < rows and grid[y + dy][x - dx].weight != float('inf')) or
-                (0 <= x < cols and 0 <= y - dy < rows and grid[y - dy][x].weight == float('inf') and
-                 0 <= x + dx < cols and 0 <= y - dy < rows and grid[y - dy][x + dx].weight != float('inf'))):
+            if ((0 <= x - dx < cols and 0 <= y < rows and not is_walkable(grid[y][x - dx]) and
+                 0 <= x - dx < cols and 0 <= y + dy < rows and is_walkable(grid[y + dy][x - dx])) or
+                (0 <= x < cols and 0 <= y - dy < rows and not is_walkable(grid[y - dy][x]) and
+                 0 <= x + dx < cols and 0 <= y - dy < rows and is_walkable(grid[y - dy][x + dx]))):
                 return Position(x=x, y=y)
 
             if jump(grid, Position(x=x, y=y), Position(x=x + dx, y=y), end, rows, cols) or \
                jump(grid, Position(x=x, y=y), Position(x=x, y=y + dy), end, rows, cols):
                 return Position(x=x, y=y)
         elif dx != 0:
-            if ((0 <= x < cols and 0 <= y + 1 < rows and grid[y + 1][x].weight == float('inf') and
-                 0 <= x + dx < cols and 0 <= y + 1 < rows and grid[y + 1][x + dx].weight != float('inf')) or
-                (0 <= x < cols and 0 <= y - 1 < rows and grid[y - 1][x].weight == float('inf') and
-                 0 <= x + dx < cols and 0 <= y - 1 < rows and grid[y - 1][x + dx].weight != float('inf'))):
+            if ((0 <= x < cols and 0 <= y + 1 < rows and not is_walkable(grid[y + 1][x]) and
+                 0 <= x + dx < cols and 0 <= y + 1 < rows and is_walkable(grid[y + 1][x + dx])) or
+                (0 <= x < cols and 0 <= y - 1 < rows and not is_walkable(grid[y - 1][x]) and
+                 0 <= x + dx < cols and 0 <= y - 1 < rows and is_walkable(grid[y - 1][x + dx]))):
                 return Position(x=x, y=y)
         else:
-            if ((0 <= x + 1 < cols and 0 <= y < rows and grid[y][x + 1].weight == float('inf') and
-                 0 <= x + 1 < cols and 0 <= y + dy < rows and grid[y + dy][x + 1].weight != float('inf')) or
-                (0 <= x - 1 < cols and 0 <= y < rows and grid[y][x - 1].weight == float('inf') and
-                 0 <= x - 1 < cols and 0 <= y + dy < rows and grid[y + dy][x - 1].weight != float('inf'))):
+            if ((0 <= x + 1 < cols and 0 <= y < rows and not is_walkable(grid[y][x + 1]) and
+                 0 <= x + 1 < cols and 0 <= y + dy < rows and is_walkable(grid[y + dy][x + 1])) or
+                (0 <= x - 1 < cols and 0 <= y < rows and not is_walkable(grid[y][x - 1]) and
+                 0 <= x - 1 < cols and 0 <= y + dy < rows and is_walkable(grid[y + dy][x - 1]))):
                 return Position(x=x, y=y)
 
         x += dx
         y += dy
 
     return None
-
-
-def reconstruct_path(parent: Dict[str, Optional[str]], end: Position) -> List[Position]:
-    path = []
-    current = f"{end.x},{end.y}"
-
-    while current is not None:
-        x, y = map(int, current.split(","))
-        path.insert(0, Position(x=x, y=y))
-        current = parent.get(current)
-
-    return path

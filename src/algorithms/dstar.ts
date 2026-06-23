@@ -1,5 +1,6 @@
 import { Position, Cell, AlgorithmResult } from '../types';
-import { getNeighbors4, isWalkable, positionKey, parsePositionKey, manhattanDistance } from '../utils/grid';
+import { getNeighbors4, isWalkable, positionKey, manhattanDistance } from '../utils/grid';
+import { reconstructPathForward, buildResult, buildEmptyResult } from './shared';
 
 interface DStarNode {
   pos: Position;
@@ -17,8 +18,6 @@ export function dstar(
   let nodesExplored = 0;
   let memoryUsed = 0;
 
-  const rows = grid.length;
-  const cols = grid[0].length;
   const openSet = new Map<string, DStarNode>();
   const gScore = new Map<string, number>();
   const rhsScore = new Map<string, number>();
@@ -119,29 +118,24 @@ export function dstar(
 
   const startKey = positionKey(start);
   if ((gScore.get(startKey) ?? Infinity) !== Infinity) {
-    const path = reconstructPath(parent, start);
-    const endTime = performance.now();
-    return {
+    const path = reconstructPathForward(parent, start);
+    return buildResult({
       path,
       exploredNodes,
-      timeMs: endTime - startTime,
+      startTime,
       nodesExplored,
-      pathLength: path.length,
       memoryUsed: memoryUsed + gScore.size + rhsScore.size + openSet.size + parent.size,
       algorithm: 'dstar',
-    };
+    });
   }
 
-  const endTime = performance.now();
-  return {
-    path: [],
+  return buildEmptyResult({
     exploredNodes,
-    timeMs: endTime - startTime,
+    startTime,
     nodesExplored,
-    pathLength: 0,
     memoryUsed: memoryUsed + gScore.size + rhsScore.size + openSet.size + parent.size,
     algorithm: 'dstar',
-  };
+  });
 }
 
 function calculateKey(
@@ -183,19 +177,3 @@ function updateVertex(
     openSet.delete(key);
   }
 }
-
-function reconstructPath(
-  parent: Map<string, string | null>,
-  start: Position
-): Position[] {
-  const path: Position[] = [];
-  let current: string | null = positionKey(start);
-
-  while (current !== null) {
-    path.push(parsePositionKey(current));
-    current = parent.get(current) ?? null;
-  }
-
-  return path;
-}
-

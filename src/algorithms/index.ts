@@ -11,4 +11,5 @@ export { thetaStar } from './thetaStar';
 export { aco } from './aco';
 export { genetic } from './genetic';
 export { runAlgorithm, selectHybridAlgorithm, compareAllAlgorithms } from './hybridSelector';
+export { reconstructPath, reconstructPathForward, buildResult, buildEmptyResult } from './shared';
 
