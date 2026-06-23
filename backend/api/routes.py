@@ -1,5 +1,8 @@
 from fastapi import APIRouter, HTTPException
 from typing import List
+import logging
+
+logger = logging.getLogger(__name__)
 
 from models.schemas import (
     PathfindingRequest,
@@ -63,31 +66,47 @@ async def pathfind(request: PathfindingRequest):
 @router.post("/compare", response_model=CompareResponse)
 async def compare(request: CompareRequest):
     results = []
+    errors = []
     for name, algo in ALGORITHMS.items():
         try:
             result = algo(request.grid, request.start, request.end)
             results.append(result)
         except Exception as e:
-            print(f"Algorithm {name} failed: {e}")
+            logger.warning("Algorithm %s failed during comparison: %s", name, e)
+            errors.append(name)
+
+    if not results and errors:
+        raise HTTPException(
+            status_code=500,
+            detail=f"All algorithms failed. Failing algorithms: {', '.join(errors)}",
+        )
 
     return CompareResponse(results=results)
 
 
 @router.post("/hybrid", response_model=HybridResponse)
 async def hybrid_select(request: HybridRequest):
-    decision = select_hybrid_algorithm(
-        request.grid,
-        request.start,
-        request.end,
-        request.traffic_density,
-        request.has_dynamic_obstacles,
-        request.is_emergency,
-    )
-    return decision
+    try:
+        decision = select_hybrid_algorithm(
+            request.grid,
+            request.start,
+            request.end,
+            request.traffic_density,
+            request.has_dynamic_obstacles,
+            request.is_emergency,
+        )
+        return decision
+    except Exception as e:
+        logger.error("Hybrid algorithm selection failed: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/predict", response_model=PredictResponse)
 async def predict_traffic(request: PredictRequest):
-    predictor = TrafficPredictor()
-    predictions = predictor.predict(request.grid)
-    return PredictResponse(predictions=predictions)
+    try:
+        predictor = TrafficPredictor()
+        predictions = predictor.predict(request.grid)
+        return PredictResponse(predictions=predictions)
+    except Exception as e:
+        logger.error("Traffic prediction failed: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

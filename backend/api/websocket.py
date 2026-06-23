@@ -1,7 +1,10 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 import json
 import asyncio
+import logging
 from typing import Dict, Set
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -25,11 +28,17 @@ class ConnectionManager:
         await websocket.send_text(message)
 
     async def broadcast(self, message: str):
+        disconnected: list[WebSocket] = []
         for connection in self.active_connections:
             try:
                 await connection.send_text(message)
-            except:
-                pass
+            except WebSocketDisconnect:
+                disconnected.append(connection)
+            except Exception as e:
+                logger.warning("Failed to send message to client: %s", e)
+                disconnected.append(connection)
+        for conn in disconnected:
+            self.disconnect(conn)
 
 
 manager = ConnectionManager()
@@ -41,7 +50,12 @@ async def simulation_websocket(websocket: WebSocket):
     try:
         while True:
             data = await websocket.receive_text()
-            message = json.loads(data)
+            try:
+                message = json.loads(data)
+            except json.JSONDecodeError as e:
+                logger.warning("Received invalid JSON from client: %s", e)
+                await websocket.send_json({"type": "error", "detail": "Invalid JSON"})
+                continue
 
             if message.get("type") == "subscribe":
                 room = message.get("room", "default")
@@ -78,8 +92,11 @@ async def simulation_websocket(websocket: WebSocket):
             if websocket in room:
                 room.discard(websocket)
     except Exception as e:
-        print(f"WebSocket error: {e}")
+        logger.error("WebSocket error: %s", e, exc_info=True)
         manager.disconnect(websocket)
+        for room in active_connections.values():
+            if websocket in room:
+                room.discard(websocket)
 
 
 async def broadcast_simulation_update(data: dict):

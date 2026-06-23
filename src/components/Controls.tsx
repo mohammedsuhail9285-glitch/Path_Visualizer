@@ -75,7 +75,7 @@ const Controls: React.FC = () => {
   const handleRun = () => {
     if (!startPos || !endPos) return;
 
-    setSimulation({ isRunning: true });
+    setSimulation({ isRunning: true, error: null });
     clearGridVisualization();
 
     try {
@@ -96,7 +96,9 @@ const Controls: React.FC = () => {
       );
       useStore.getState().setGrid(newGrid);
     } catch (e) {
-      console.error('Algorithm failed:', e);
+      const message = e instanceof Error ? e.message : 'Unknown error';
+      console.error(`Algorithm "${simulation.selectedAlgorithm}" failed: ${message}`);
+      useStore.getState().setSimulation({ error: `Algorithm failed: ${message}` });
     }
 
     setSimulation({ isRunning: false });
@@ -154,6 +156,12 @@ const Controls: React.FC = () => {
             <RotateCcw size={16} />
           </button>
         </div>
+
+        {simulation.error && (
+          <div className="text-xs text-red-400 bg-red-400/10 border border-red-400/30 rounded px-2 py-1">
+            {simulation.error}
+          </div>
+        )}
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-white/50">Speed</span>

@@ -129,6 +129,7 @@ export interface SimulationState {
   showPredictions: boolean;
   showExplored: boolean;
   mode: '2d' | '3d';
+  error: string | null;
 }
 
 export interface GridConfig {
