@@ -1,6 +1,9 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import List, Optional, Literal
 from enum import Enum
+
+MAX_GRID_ROWS = 200
+MAX_GRID_COLS = 200
 
 
 class CellType(str, Enum):
@@ -74,6 +77,17 @@ class PathfindingRequest(BaseModel):
     end: Position
     algorithm: AlgorithmName
 
+    @field_validator("grid")
+    @classmethod
+    def validate_grid_size(cls, v: List[List[Cell]]) -> List[List[Cell]]:
+        if len(v) > MAX_GRID_ROWS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_ROWS} rows")
+        if v and len(v[0]) > MAX_GRID_COLS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_COLS} columns")
+        if not v or not v[0]:
+            raise ValueError("Grid must not be empty")
+        return v
+
 
 class PathfindingResponse(BaseModel):
     path: List[Position]
@@ -90,6 +104,17 @@ class CompareRequest(BaseModel):
     start: Position
     end: Position
 
+    @field_validator("grid")
+    @classmethod
+    def validate_grid_size(cls, v: List[List[Cell]]) -> List[List[Cell]]:
+        if len(v) > MAX_GRID_ROWS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_ROWS} rows")
+        if v and len(v[0]) > MAX_GRID_COLS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_COLS} columns")
+        if not v or not v[0]:
+            raise ValueError("Grid must not be empty")
+        return v
+
 
 class CompareResponse(BaseModel):
     results: List[PathfindingResponse]
@@ -102,6 +127,17 @@ class HybridRequest(BaseModel):
     traffic_density: float = 0.2
     has_dynamic_obstacles: bool = False
     is_emergency: bool = False
+
+    @field_validator("grid")
+    @classmethod
+    def validate_grid_size(cls, v: List[List[Cell]]) -> List[List[Cell]]:
+        if len(v) > MAX_GRID_ROWS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_ROWS} rows")
+        if v and len(v[0]) > MAX_GRID_COLS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_COLS} columns")
+        if not v or not v[0]:
+            raise ValueError("Grid must not be empty")
+        return v
 
 
 class HybridResponse(BaseModel):
@@ -121,6 +157,17 @@ class TrafficPrediction(BaseModel):
 
 class PredictRequest(BaseModel):
     grid: List[List[Cell]]
+
+    @field_validator("grid")
+    @classmethod
+    def validate_grid_size(cls, v: List[List[Cell]]) -> List[List[Cell]]:
+        if len(v) > MAX_GRID_ROWS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_ROWS} rows")
+        if v and len(v[0]) > MAX_GRID_COLS:
+            raise ValueError(f"Grid exceeds maximum of {MAX_GRID_COLS} columns")
+        if not v or not v[0]:
+            raise ValueError("Grid must not be empty")
+        return v
 
 
 class PredictResponse(BaseModel):
