@@ -79,7 +79,7 @@ const App: React.FC = () => {
   const handleRunWithVisualization = useCallback(() => {
     if (!startPos || !endPos) return;
 
-    setSimulation({ isRunning: true });
+    setSimulation({ isRunning: true, error: null });
     clearGridVisualization();
 
     const algoToRun =
@@ -117,8 +117,9 @@ const App: React.FC = () => {
         step++;
       }, 20 / simulation.speed);
     } catch (e) {
-      console.error('Algorithm failed:', e);
-      setSimulation({ isRunning: false });
+      const message = e instanceof Error ? e.message : 'Unknown error';
+      console.error(`Algorithm "${algoToRun}" failed: ${message}`);
+      setSimulation({ isRunning: false, error: `Algorithm failed: ${message}` });
     }
   }, [
     startPos,

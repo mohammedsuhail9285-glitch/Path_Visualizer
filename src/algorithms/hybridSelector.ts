@@ -129,26 +129,40 @@ export function selectHybridAlgorithm(
   };
 }
 
+export interface ComparisonResults {
+  results: ReturnType<typeof runAlgorithm>[];
+  failures: { algorithm: AlgorithmName; error: string }[];
+}
+
 export function compareAllAlgorithms(
   grid: Cell[][],
   start: Position,
   end: Position
-) {
+): ComparisonResults {
   const algorithms: AlgorithmName[] = [
     'bfs', 'dfs', 'dijkstra', 'astar', 'bidirectional-bfs',
     'greedy', 'bellman-ford', 'jps', 'dstar', 'theta-star',
   ];
 
-  const results = [];
+  const results: ReturnType<typeof runAlgorithm>[] = [];
+  const failures: { algorithm: AlgorithmName; error: string }[] = [];
   for (const algo of algorithms) {
     try {
       const result = runAlgorithm(algo, grid, start, end);
       results.push(result);
     } catch (e) {
-      console.warn(`Algorithm ${algo} failed:`, e);
+      const message = e instanceof Error ? e.message : 'Unknown error';
+      console.warn(`Algorithm ${algo} failed: ${message}`);
+      failures.push({ algorithm: algo, error: message });
     }
   }
 
-  return results;
+  if (results.length === 0 && failures.length > 0) {
+    throw new Error(
+      `All algorithms failed: ${failures.map((f) => `${f.algorithm} (${f.error})`).join(', ')}`
+    );
+  }
+
+  return { results, failures };
 }
 

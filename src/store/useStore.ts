@@ -117,6 +117,7 @@ export const useStore = create<AppState>((set, get) => ({
     showPredictions: false,
     showExplored: true,
     mode: '2d',
+    error: null,
   },
   
   environment: createDefaultEnvironment(),
